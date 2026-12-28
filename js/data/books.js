@@ -312,6 +312,23 @@ Nxe4 19. Nxc5 Nxc5 $19) 10... O-O-O 11. O-O a6 12. Qa4 Qb4 13. Qxb4 Nxb4 $10
 1. e4 e5 Nf3 d5 Nxe5 Bd6 d4 dxe4 Nc4 Nf6 Nxd6+ Qxd6
 1. e4 e5 Nf3 d5 d3 dxe4 dxe4 Qxd1+ {White's king is stuck in the center and you have easy play.} Kxd1 Nc6
 1. e4 e5 Nf3 d5 d3 dxe4 Nxe5 Nf6
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 {Gives up the e4 pawn to castle fast. The engine prefers ...Nf6, but Black scores just as well with this in real games.} Qxe4 Nf6 {Hits the queen, and castling is next.} Qa4+ c6 {Gives a second pawn for quick development. ...Bd7 is as sound, but wins less often.} dxc6 Nxc6
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qe2 O-O {White's queen and king are on the file your rook is heading for.} Nc3 Re8
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qd4 O-O Nc3 Nbd7 {Heading for b6, to win back d5.}
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qc4 O-O Be2 Nxd5
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qc4 Nxd5
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qd3 Nxd5
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qd3 O-O
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Qe5 O-O {White's queen will have to move again.} Nc3 c6
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Qxe4 Nf6 Bb5+ Nbd7 Qe2 O-O
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Nd4 Nf6 Nc3 O-O
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Nd4 Qxd5
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Ng1 Nf6 Nc3 O-O
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Nc3 exf3 {The e-file isn't pinned any more, so the knight is free to take.} Qxf3 Nf6
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 d3 exf3 {...Be7 broke the pin, so you can take the knight.} Qxf3 Nf6
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Ne5 Nf6 Nc3 O-O
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 Ne5 Qxd5
+1. e4 e5 Nf3 d5 exd5 e4 Qe2 Be7 c4 exf3 {...Be7 broke the pin, so you can take the knight.} Qxf3 Nf6
 ` },
   ];
   // library: moves that came from someone else's collection. They're part of the book, and labeled as theirs (OB.markLibrary).
