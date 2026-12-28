@@ -1,6 +1,6 @@
 // node test/test.mjs
 import assert from 'node:assert/strict'; import { load } from '../tools/load.mjs';
-const OB = load(['js/vendor/chess.js', 'js/data/eco.js', 'js/data/books.js', 'js/data/grades.js', 'js/data/freq.js', 'js/data/why.js', 'js/book.js', 'js/why.js', 'js/srs.js']);
+const OB = load(['js/vendor/chess.js', 'js/data/eco.js', 'js/data/books.js', 'js/data/grades.js', 'js/data/freq.js', 'js/data/why.js', 'js/book.js', 'js/why.js', 'js/srs.js', 'js/tune.js']);
 const DAY = 864e5; let t0 = Date.now(), bad = 0;
 for (const b of OB.BUILTIN) {
   const tree = OB.buildTree(b.pgn, b.side); b.tree = tree;
@@ -121,4 +121,24 @@ assert.equal(OB.cards(tree, [{ t: 1, p: P, m: [3], d: 0, g: [3] }]).get(k2).laps
   assert.deepEqual([...OB.libraryMoves(at('e4', 'e5', 'Nf3', 'd5', 'Nxe5'))], ['Nf6']); assert.equal(OB.libraryMoves(at('d4')).length, 0);
   const all = new Set(OB.buildTree(b.pgn, 'b').nodes.filter((n) => n.parent).map((n) => n.parent.epd + n.san)), lib = OB.buildTree(b.library, 'b').nodes.filter((n) => n.parent); assert.equal(lib.length > 900 && lib.every((n) => all.has(n.parent.epd + n.san)), true);
 }
+// Sounds follow the score: no higher than you stand, no home note until you're ahead
+{
+  const TENSE = new Set([0, 1, 3, 4, 6, 7, 9, 10]), D = [17, 29], play = (evs) => { let v = null; return evs.map(([e, o]) => { const x = OB.tune(v, e, o); v = x.v; return { ...x, name: x.play[0], ...x.play[1] }; }); };
+  const right = (cp, more) => ['answer', { cp, ...more }], many = (cp, n) => play(Array(n).fill(right(cp)));
+  const level = many(0, 12), worse = many(-100, 12), top = (l) => l.at(-1).k;
+  assert.ok(level.every((x) => x.name === 'note' && !x.home && TENSE.has(((x.k % 12) + 12) % 12) && !D.includes(x.k)));
+  assert.equal(new Set(level.slice(-6).map((x) => x.k)).size, 1); // climbs as far as the score goes, then holds
+  assert.ok(level[0].k < top(level) && top(worse) < top(level) && top(level) < top(many(60, 12)));
+  const drop = play([...Array(6).fill(right(30)), right(-60)]); assert.ok(drop[6].k < drop[5].k);
+  const won = play([right(0), right(0), ['slip', { cp: 140 }], right(140, { gift: true }), ['ask', { cp: 140 }], right(140), right(20)]);
+  assert.deepEqual(won.map((x) => x.name), ['note', 'note', 'slip', 'resolve', 'ask', 'note', 'note']); assert.equal(won[5].home, true); assert.ok(!won[6].home);
+  assert.ok(won[2].run.every((k, i, a) => !i || k > a[i - 1]) && !D.includes(won[2].run.at(-1)));
+  const missed = play([right(0), ['slip', { cp: 140 }], right(0, { gift: true, best: false }), right(100)]); assert.deepEqual(missed.map((x) => x.name), ['note', 'slip', 'note', 'resolve']);
+  assert.deepEqual(play([right(-200), ['slip', { cp: 0 }], right(0, { gift: true })]).map((x) => x.name), ['note', 'slip', 'turn']); // better, not ahead
+  assert.equal(play([right(0), ['slip', { cp: 200 }], ['answer', { gift: true }]])[2].name, 'resolve'); // no score for your move yet: what it should be worth
+  const fall = (cp, how) => play([right(0), right(0), right(0), ['miss', { cp, how }]])[3].run; assert.ok(fall(-600, 1).at(-1) < fall(-90, .2).at(-1) && fall(-90, .2).at(-1) < fall(-90, .2)[0]);
+  for (let cp = -2000, h = -99; cp <= 2000; cp += 10) { assert.ok(OB.height(cp) >= h); h = OB.height(cp); }
+  assert.equal(OB.height(150), 12); assert.ok(OB.height(140) < 13);
+}
+
 console.log('all good');

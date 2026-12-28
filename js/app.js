@@ -85,7 +85,7 @@
   // "due" mixes openings; an id sticks to one; a node limits it to one branch.
   function play(id, nodeIndex) {
     const mixed = id === 'due', any = /^any/.test(id), timers = new Set(); let alive = true, last = {}, first = true;
-    let book, tree, board, target, node, run, scored, rest, lastMove, praised, okays, turn = 0, first0, edge, slip, free, staying, right = 0, asked, climb = 0; // climb: how high the notes have got
+    let book, tree, board, target, node, run, scored, rest, lastMove, praised, okays, turn = 0, first0, edge, slip, free, staying, right = 0, asked, voice = null, hope = null; // voice: where the melody is (js/tune.js). hope: your score if you now play the best move; what comess have got
     leave = () => { closeStudy(); paint(); alive = false; turn++; timers.forEach(clearTimeout); }; OB.engine.warm();
     const later = (f, ms) => { const t = setTimeout(() => { timers.delete(t); if (alive) f(); }, ms); timers.add(t); };
     const under = nodeIndex !== undefined && !mixed ? OB.tree(id).nodes[nodeIndex] : undefined;
@@ -107,7 +107,7 @@
       timers.forEach(clearTimeout); timers.clear(); demo++; turn++; okays = [];
       const newBook = !book || book.id !== pick.oid;
       book = OB.book(pick.oid); tree = OB.tree(pick.oid); target = pick.leaf; last[pick.oid] = target; node = tree.root; scored = !replay;
-      run = first0 = { t: Date.now(), o: book.id, p: '', m: [], d: 0 }; edge = slip = null; free = false; staying = !!replay; right = 0; climb = 0; asked = null; ended = '';
+      run = first0 = { t: Date.now(), o: book.id, p: '', m: [], d: 0 }; edge = slip = null; free = false; staying = !!replay; right = 0; voice = hope = null; asked = null; ended = '';
       if (newBook || first) {
         main.innerHTML = `<div class="play"><div id="b"></div><div><h1>${esc(book.name)}</h1><div class="state"><span class="muted" id="var"></span><span id="where"></span></div><div id="say" class="say" role="status" aria-live="polite"></div><div class="moves" id="mv" aria-label="Moves so far"></div>
           <div class="under"><form class="type" id="ty"><input type="text" id="san" aria-label="Type a move" placeholder="Or type a move, e.g. Nf3" autocomplete="off" autocapitalize="off" spellcheck="false"></form>${bookSwitch(true)}</div>
@@ -164,17 +164,17 @@
     const known = () => tree.moods || (tree.moods = new Map([[tree.root.epd, 0], ...tree.nodes.filter((n) => n.parent && n.live).map((n) => [n.epd, OB.path(n).filter((x) => x.yours).length])]));
     // The same reactions on the analysis board. Book moves always count as right.
     function feel(n, g, mine, brd, still) {
-      const i = Math.ceil(n.ply / 2) - 1, inIt = known().has(n.epd);
+      const inIt = known().has(n.epd); n.voice = n.parent.voice || null;
+      const sing = (event, how) => { const x = OB.tune(n.voice, event, how); n.voice = x.v; OB.sound(...x.play); };
       if (!mine) {
         Promise.all([OB.engine.quick(n.parent.fen), OB.engine.quick(n.fen)]).then(([was, now]) => {
-          if (was === null || now === null) return;
-          const cost = OB.win(now) - OB.win(-was); n.slipped = cost > SLIP; if (n.slipped && still()) OB.sound('slip', Math.max(0, i), { how: Math.min(1, cost / .3) });
+          n.slipped = was !== null && now !== null && OB.win(now) - OB.win(-was) > SLIP; if (still()) sing(n.slipped ? 'slip' : 'ask', { cp: now });
         }); return true;
       }
       if (!inIt && !g) return false;
-      if (!inIt && !good(g)) { jolt(severe(g), brd); OB.sound('miss', Math.max(0, i - 1), { how: severe(g) }); return true; }
-      const best = inIt ? !g || g.key !== 'fine' : g.key === 'best';
-      if (n.end === 'mate') OB.sound('win'); else if (n.parent.slipped) OB.sound('resolve', i, { full: best }); else OB.sound('step', i, { soft: !best });
+      const cp = scoreOf(n.parent.fen, n.san);
+      if (!inIt && !good(g)) { jolt(severe(g), brd); sing('miss', { cp, how: severe(g) }); return true; }
+      if (n.end === 'mate') sing('win'); else sing('answer', { cp, best: inIt ? !g || g.key !== 'fine' : g.key === 'best', gift: !!n.parent.slipped });
       return true;
     }
     // The same colors on the analysis board. score: from your side, or null while it's unknown.
@@ -334,23 +334,26 @@
       if (best && edge !== null && node.parent) { const cost = OB.win(best.score) - OB.win(edge); if (cost > SLIP) gift = true; if (cost > .06 && (!slip || cost > slip.cost)) slip = { cost, san: node.san, no: OB.moveNo(node) }; }
       edge = line ? line.score : null; return gift;
     }
-    // The sound of a right move: a note up the scale, or a chord if it punishes something.
-    function chime(gift, best) { if (gift) OB.sound('resolve', climb, { full: best }); else OB.sound('step', climb, { soft: !best }); if (best) climb++; }
+    // The sounds follow the score: js/tune.js decides what each event sounds like from where the melody is.
+    function sing(event, how) { const x = OB.tune(voice, event, how); voice = x.v; OB.sound(...x.play); }
+    const chime = (gift, best) => sing('answer', { cp: edge !== null ? edge : best ? hope : null, best, gift });
+    const scoreOf = (fen, san) => { const l = OB.whyLine(fen, san); return l ? l.score : null; };
     // Did they just slip? If so you hear it, and it's on you to find out why.
     const SLIP = .07;
     // Looks at their move while it's on its way, so a slip is heard as it lands.
     function scan(before, after) { if (stored(after) === null) { OB.engine.quick(before); OB.engine.quick(after); OB.engine.ponder(after); } }
     const stored = (fen) => { const top = OB.goodMoves(OB.epd(fen))[0], line = top && OB.whyLine(fen, top); return line ? line.score : null; };
     async function listen() {
-      const at = node; if (!at.parent || at.auto) return;
-      let now = stored(at.fen), was = edge;
+      const at = node; hope = stored(at.fen); if (!voice && hope !== null) voice = OB.tune(null, 'ask', { cp: hope }).v; if (!at.parent || at.auto) return;
+      const hear = (event, cp) => { if (alive && node === at && board.live && !shut) sing(event, { cp }); }; // too late for a sound if you've moved on already
+      let now = hope, was = edge;
       if (now === null || was === null) { // compare like with like: both from the quick look
-        if (!OB.engine.ok()) return;
+        if (!OB.engine.ok()) return hear('ask', now);
         was = await OB.engine.quick(at.parent.fen); now = await OB.engine.quick(at.fen); if (was !== null) was = -was;
       }
-      if (now === null || was === null) return;
-      const cost = OB.win(now) - OB.win(was); at.slipped = cost > SLIP; // too late for the sound if you've moved on already
-      if (at.slipped && alive && node === at && board.live && !shut) { OB.sound('slip', Math.max(0, climb - 1), { how: Math.min(1, cost / .3) }); }
+      if (node === at && hope === null) hope = now;
+      if (now === null || was === null) return hear('ask', now);
+      at.slipped = OB.win(now) - OB.win(was) > SLIP; hear(at.slipped ? 'slip' : 'ask', now);
     }
     const WON = 150, MOVES = 12; // clearly ahead, in centipawns; and where the opening is over if nothing happens
     // After a good move of yours out of book, or at the end of a book line: is the opening decided? -> true if it stopped the game.
@@ -362,9 +365,9 @@
       if (edge !== null && edge >= WON) {
         result('won');
         const why = slip ? `Their ${esc(slip.no)} was ${slip.cost > .2 ? 'a blunder' : slip.cost > .1 ? 'a mistake' : 'an inaccuracy'}, and you made it count. ` : '';
-        ending('good', 'You won the opening', `${why}${you[0].toUpperCase() + you.slice(1)}. ${about()}`, more); mood('won', 1); OB.sound('win'); return true;
+        ending('good', 'You won the opening', `${why}${you[0].toUpperCase() + you.slice(1)}. ${about()}`, more); mood('won', 1); sing('win'); return true;
       }
-      if (Math.ceil(node.ply / 2) >= MOVES) { result('through'); OB.sound('rest'); ending('good', 'You\'re through the opening', `${MOVES} moves without a mistake${you ? `, and ${you}` : ''}. ${about()}`, more); return true; }
+      if (Math.ceil(node.ply / 2) >= MOVES) { result('through'); sing('rest', { cp: edge }); ending('good', 'You\'re through the opening', `${MOVES} moves without a mistake${you ? `, and ${you}` : ''}. ${about()}`, more); return true; }
       return false;
     }
     const result = (r) => { if (first0.r) return; first0.r = r; // the first result stands, whatever happens if you keep playing
@@ -372,7 +375,7 @@
     function over() {
       const c = new window.ChessLib.Chess(node.fen), won = c.isCheckmate() && node.yours;
       result(won ? 'won' : c.isCheckmate() ? 'lost' : 'through');
-      ending('good', won ? 'Checkmate. You win.' : c.isCheckmate() ? 'Checkmate. They win.' : 'The game is a draw', about()); if (c.isCheckmate()) { mood(won ? 'won' : 'miss', 1); if (!won) jolt(1, board, true); OB.sound(won ? 'win' : 'miss', Math.max(0, climb - 1), { how: 1 }); } else OB.sound('rest');
+      ending('good', won ? 'Checkmate. You win.' : c.isCheckmate() ? 'Checkmate. They win.' : 'The game is a draw', about()); if (c.isCheckmate()) { mood(won ? 'won' : 'miss', 1); if (!won) jolt(1, board, true); sing(won ? 'win' : 'miss', { cp: won ? 2000 : -2000, how: 1 }); } else sing('rest', { cp: 0 });
     }
     const stuck = () => { board.set(node.fen, node); ending('other', 'The engine stopped', 'It can\'t judge moves in this browser right now, so this line ends here.'); };
     const replayBtn = () => ['Replay this line', () => start({ oid: book.id, leaf: target }, { replay: true })];
@@ -436,7 +439,7 @@ onFeel: feel });
             const { at, m, q, bad, fine, top } = x, again = () => missed(x), nextBtn = ['Next game', () => start(choose()), 1], back = ['Back', () => { demo++; again(); }];
       sans = [...OB.path(at).map((n) => n.san), m.san];
       board.live = false; board.badge(null); board.set(at.fen, at.parent ? at : null); board.arrows(x.arrows); board.mark('bad', [m.from, m.to]); if (q) board.badge(m.to, q);
-      if (x.cls === 'miss') { if (!x.felt) { jolt(severe(q), board, true); OB.sound('miss', Math.max(0, climb - 1), { how: severe(q) }); } x.felt = true; mood('miss', severe(q)); }
+      if (x.cls === 'miss') { if (!x.felt) { jolt(severe(q), board, true); sing('miss', { cp: scoreOf(at.fen, m.san), how: severe(q) }); } x.felt = true; mood('miss', severe(q)); }
       const showBad = () => explain({ from: at, why: bad, title: `Why ${esc(m.san)} is ${q.label}`, badge: q }, [...(fine ? [[`Why ${esc(top)} is better`, showFine]] : []), nextBtn, back]);
       const showFine = () => explain({ from: at, why: fine, title: `Why ${esc(top)}${bad ? ' is better' : ''}` }, [...(bad ? [[`Why not ${esc(m.san)}`, showBad]] : []), nextBtn, back]);
       say(x.cls, x.title, x.body, [nextBtn, ...(bad || fine ? [['Show why', bad ? showBad : showFine]] : []), studyBtn, x.replay]);
@@ -448,6 +451,7 @@ onFeel: feel });
       const mine = ++demo, st = why.steps; let at = 0; seeBoard();
       // A mistake gets redder as its punishment plays out; a book move gets bluer; anything else goes by the evaluation.
       const wrongMove = badge && /slip|bad|awful/.test(badge.key), line = OB.whyLine(from.fen, st[0].san), inIt = known().get(OB.epd(st[0].fen));
+      const tune = OB.tuneLine(stored(from.fen), line ? line.score : 0, st.length, wrongMove, severe(badge));
       const tint = () => { if (wrongMove) paint('miss', severe(badge) + (1 - severe(badge)) * at / Math.max(1, st.length - 1)); else if (inIt !== undefined) paint('book', Math.min(1, (inIt + at) / 8)); else paintScore(line ? line.score : null); };
       board.live = false; board.badge(null);
       say('why', title, esc(why.text), live ? btns : [...btns, ['Analyze from here', () => study(from.ply, st.map((x) => x.san), at)]]);
@@ -455,8 +459,7 @@ onFeel: feel });
       bar.innerHTML = `<button type="button" data-s="-1" aria-label="Back one move">‹</button><button type="button" data-s="1" aria-label="Forward one move">›</button>${st.map((x, i) => { const p = from.ply + 1 + i; return `<button type="button" data-i="${i}">${p % 2 ? (p + 1) / 2 + '. ' : i ? '' : p / 2 + '... '}${esc(x.san)}</button>`; }).join('')}`;
       $('#say .btns').before(bar);
       const show = (i) => { at = Math.max(0, Math.min(st.length - 1, i)); board.set(st[at].fen, st[at]); if (badge && !at) board.badge(st[0].to, badge); tint(); if (!at && wrongMove) jolt(severe(badge), board);
-        // A mistake's line sinks note by note. A good one climbs, and lands on the chord if it wins.
-        if (wrongMove) { if (at) OB.sound('step', 5 - at, { soft: true }); else OB.sound('miss', 5, { how: severe(badge) }); } else if (at && at === st.length - 1 && line && line.score >= WON) OB.sound('resolve', at); else OB.sound('step', at, { soft: at > 0 }); bar.querySelectorAll('[data-i]').forEach((b) => b.setAttribute('aria-current', +b.dataset.i === at)); bar.querySelector('[data-s="-1"]').disabled = !at; bar.querySelector('[data-s="1"]').disabled = at === st.length - 1; };
+OB.sound(...tune[at]); bar.querySelectorAll('[data-i]').forEach((b) => b.setAttribute('aria-current', +b.dataset.i === at)); bar.querySelector('[data-s="-1"]').disabled = !at; bar.querySelector('[data-s="1"]').disabled = at === st.length - 1; };
       bar.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; demo++; show(b.dataset.i ? +b.dataset.i : at + +b.dataset.s); };
       const auto = () => { if (demo !== mine) return; if (at < st.length - 1) { show(at + 1); later(auto, 1100); } };
       board.set(from.fen, from.parent ? from : null); later(() => { if (demo === mine) { show(0); later(auto, 1100); } }, 350);
@@ -481,7 +484,7 @@ onFeel: feel });
       }
       if (bookOnly && mine && settled()) return;
       if (OB.engine.ok() && !bookOnly) { if (!mine || !settled()) { offBook(); } return; }
-      const n = OB.path(node).filter((x) => x.yours).length; result('through'); OB.sound('rest');
+      const n = OB.path(node).filter((x) => x.yours).length; result('through'); sing('rest', { cp: edge });
       ending('good', run.s ? 'You made it to the end of the line' : `Clean run, ${n === 1 ? 'your one move' : `all ${n} moves`}`, !scored ? 'Replays don\'t change your stats.' : about(), OB.engine.ok() ? [playOn] : []);
     }
     start(choose());
